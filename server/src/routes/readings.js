@@ -20,11 +20,18 @@ function toReading(row) {
 }
 
 router.get('/', async (req, res) => {
+  const { date } = req.query;
   try {
+    const where = ['user_id = $1'];
+    const params = [req.user.id];
+    if (date) {
+      where.push('reading_date = $2');
+      params.push(date);
+    }
     const { rows } = await pool.query(
-      `SELECT * FROM readings WHERE user_id = $1
+      `SELECT * FROM readings WHERE ${where.join(' AND ')}
        ORDER BY reading_date DESC, slot`,
-      [req.user.id]
+      params
     );
     return res.json({ readings: rows.map(toReading) });
   } catch (err) {
