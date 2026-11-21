@@ -71,4 +71,59 @@ router.post('/', async (req, res) => {
   }
 });
 
+router.put('/:id', async (req, res) => {
+  const { date, slot, value } = req.body || {};
+  try {
+    const { rows: found } = await pool.query(
+      'SELECT * FROM readings WHERE id = $1 AND user_id = $2',
+      [req.params.id, req.user.id]
+    );
+    const current = found[0];
+    if (!current) {
+      return res.status(404).json({ error: 'Reading not found.' });
+    }
+    const newDate = date || formatDate(current.reading_date);
+    const newSlot = slot || current.slot;
+    const { rows: peers } = await pool.query(
+      'SELECT slot FROM readings WHERE user_id = $1 AND reading_date = $2 AND id <> $3',
+      [req.user.id, newDate, req.params.id]
+    );
+    const error = validateReading(
+      { date: newDate, slot: newSlot, value: value === undefined ? current.value_mg_dl : value },
+      peers
+    );
+    if (error) return res.status(400).json({ error });
+    const { rows } = await pool.query(
+      `UPDATE readings SET reading_date = $1, slot = $2, value_mg_dl = $3, updated_at = NOW()
+       WHERE id = $4 AND user_id = $5 RETURNING *`,
+      [newDate, newSlot, Number(value === undefined ? current.value_mg_dl : value), req.params.id, req.user.id]
+    );
+    return res.json({ reading: toReading(rows[0]) });
+  } catch (err) {
+    if (err.code === '23505') {
+      return res.status(400).json({
+        error: duplicateMessage(slot),
+      });
+    }
+    console.error(err);
+    return res.status(500).json({ error: 'Something went wrong. Please try again.' });
+  }
+});
+
+router.delete('/:id', async (req, res) => {
+  try {
+    const { rowCount } = await pool.query(
+      'DELETE FROM readings WHERE id = $1 AND user_id = $2',
+      [req.params.id, req.user.id]
+    );
+    if (!rowCount) {
+      return res.status(404).json({ error: 'Reading not found.' });
+    }
+    return res.status(204).send();
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ error: 'Something went wrong. Please try again.' });
+  }
+});
+
 module.exports = router;
