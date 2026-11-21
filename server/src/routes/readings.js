@@ -40,4 +40,30 @@ router.get('/', async (req, res) => {
   }
 });
 
+async function readingsForDate(userId, date) {
+  const { rows } = await pool.query(
+    'SELECT slot FROM readings WHERE user_id = $1 AND reading_date = $2',
+    [userId, date]
+  );
+  return rows;
+}
+
+router.post('/', async (req, res) => {
+  const { date, slot, value } = req.body || {};
+  try {
+    const existing = await readingsForDate(req.user.id, date);
+    const error = validateReading({ date, slot, value }, existing);
+    if (error) return res.status(400).json({ error });
+    const { rows } = await pool.query(
+      `INSERT INTO readings (user_id, reading_date, slot, value_mg_dl)
+       VALUES ($1, $2, $3, $4) RETURNING *`,
+      [req.user.id, date, slot, Number(value)]
+    );
+    return res.status(201).json({ reading: toReading(rows[0]) });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ error: 'Something went wrong. Please try again.' });
+  }
+});
+
 module.exports = router;
