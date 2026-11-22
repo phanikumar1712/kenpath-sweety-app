@@ -108,3 +108,39 @@ test('readings: add, list, edit, delete, and user isolation', async () => {
   const afterDelete = await req('/api/readings?date=2026-10-15', { token: a.token });
   assert.equal(afterDelete.data.readings.length, 0);
 });
+
+test('validation: exact error messages', async () => {
+  const { token } = await register('validator@example.com');
+  const date = '2026-10-15';
+
+  const cases = [
+    [{ date, slot: 'morning' }, 'Please enter a glucose value.'],
+    [{ date, slot: 'morning', value: 39 }, 'Value must be between 40 and 600 mg/dl.'],
+    [{ date, slot: 'morning', value: 601 }, 'Value must be between 40 and 600 mg/dl.'],
+    [{ date, slot: 'morning', value: 120.5 }, 'Value must be between 40 and 600 mg/dl.'],
+    [{ date: '2999-01-01', slot: 'morning', value: 120 }, 'Date cannot be in the future.'],
+  ];
+  for (const [body, expected] of cases) {
+    const { status, data } = await req('/api/readings', { token, method: 'POST', body });
+    assert.equal(status, 400, JSON.stringify(body));
+    assert.equal(data.error, expected);
+  }
+
+  await req('/api/readings', { token, method: 'POST', body: { date, slot: 'after_lunch', value: 120 } });
+  const dup = await req('/api/readings', { token, method: 'POST', body: { date, slot: 'after_lunch', value: 130 } });
+  assert.equal(dup.status, 400);
+  assert.equal(dup.data.error, 'You already have an After lunch reading for this date.');
+
+  await req('/api/readings', { token, method: 'POST', body: { date, slot: 'morning', value: 100 } });
+  await req('/api/readings', { token, method: 'POST', body: { date, slot: 'after_breakfast', value: 140 } });
+  await req('/api/readings', { token, method: 'POST', body: { date, slot: 'after_dinner', value: 115 } });
+  const { data: list } = await req('/api/readings?date=2026-10-15', { token });
+  const morning = list.readings.find((r) => r.slot === 'morning');
+  const editDup = await req(`/api/readings/${morning.id}`, {
+    token,
+    method: 'PUT',
+    body: { slot: 'after_lunch' },
+  });
+  assert.equal(editDup.status, 400);
+  assert.equal(editDup.data.error, 'You already have an After lunch reading for this date.');
+});
