@@ -76,3 +76,35 @@ test('auth: protected routes reject requests without a token', async () => {
   const { status } = await req('/api/readings');
   assert.equal(status, 401);
 });
+
+test('readings: add, list, edit, delete, and user isolation', async () => {
+  const a = await register('reader-a@example.com');
+  const b = await register('reader-b@example.com');
+
+  const created = await req('/api/readings', {
+    token: a.token,
+    method: 'POST',
+    body: { date: '2026-10-15', slot: 'morning', value: 100 },
+  });
+  assert.equal(created.status, 201);
+  assert.equal(created.data.reading.value, 100);
+  assert.equal(created.data.reading.slotLabel, 'Morning');
+  const id = created.data.reading.id;
+
+  const bList = await req('/api/readings?date=2026-10-15', { token: b.token });
+  assert.equal(bList.data.readings.length, 0);
+
+  const edited = await req(`/api/readings/${id}`, {
+    token: a.token,
+    method: 'PUT',
+    body: { value: 110 },
+  });
+  assert.equal(edited.status, 200);
+  assert.equal(edited.data.reading.value, 110);
+
+  const deleted = await req(`/api/readings/${id}`, { token: a.token, method: 'DELETE' });
+  assert.equal(deleted.status, 204);
+
+  const afterDelete = await req('/api/readings?date=2026-10-15', { token: a.token });
+  assert.equal(afterDelete.data.readings.length, 0);
+});
