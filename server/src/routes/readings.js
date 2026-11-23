@@ -21,6 +21,9 @@ function toReading(row) {
 
 router.get('/', async (req, res) => {
   const { date } = req.query;
+  const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+  const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 20));
+  const offset = (page - 1) * limit;
   try {
     const where = ['user_id = $1'];
     const params = [req.user.id];
@@ -28,12 +31,24 @@ router.get('/', async (req, res) => {
       where.push('reading_date = $2');
       params.push(date);
     }
-    const { rows } = await pool.query(
-      `SELECT * FROM readings WHERE ${where.join(' AND ')}
-       ORDER BY reading_date DESC, slot`,
+    const countResult = await pool.query(
+      `SELECT COUNT(*)::int AS total FROM readings WHERE ${where.join(' AND ')}`,
       params
     );
-    return res.json({ readings: rows.map(toReading) });
+    const total = countResult.rows[0].total;
+    const { rows } = await pool.query(
+      `SELECT * FROM readings WHERE ${where.join(' AND ')}
+       ORDER BY reading_date DESC, slot
+       LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+      [...params, limit, offset]
+    );
+    return res.json({
+      readings: rows.map(toReading),
+      page,
+      limit,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+    });
   } catch (err) {
     console.error(err);
     return res.status(500).json({ error: 'Something went wrong. Please try again.' });
