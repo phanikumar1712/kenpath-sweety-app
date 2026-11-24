@@ -144,3 +144,23 @@ test('validation: exact error messages', async () => {
   assert.equal(editDup.status, 400);
   assert.equal(editDup.data.error, 'You already have an After lunch reading for this date.');
 });
+
+test('pagination: GET /readings honours page and limit', async () => {
+  const { token } = await register('pager@example.com');
+  for (let i = 1; i <= 25; i++) {
+    const day = String(i).padStart(2, '0');
+    const { status } = await req('/api/readings', {
+      token,
+      method: 'POST',
+      body: { date: `2026-10-${day}`, slot: 'morning', value: 100 + i },
+    });
+    assert.equal(status, 201);
+  }
+  const page1 = await req('/api/readings?page=1&limit=20', { token });
+  assert.equal(page1.data.readings.length, 20);
+  assert.equal(page1.data.total, 25);
+  assert.equal(page1.data.totalPages, 2);
+  const page2 = await req('/api/readings?page=2&limit=20', { token });
+  assert.equal(page2.data.readings.length, 5);
+  assert.equal(page2.data.page, 2);
+});
