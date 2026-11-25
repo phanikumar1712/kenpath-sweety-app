@@ -145,6 +145,53 @@ test('validation: exact error messages', async () => {
   assert.equal(editDup.data.error, 'You already have an After lunch reading for this date.');
 });
 
+test('reports: daily, month-to-date and previous month math', async () => {
+  const { token } = await register('reporter@example.com');
+  const add = (date, slot, value) =>
+    req('/api/readings', { token, method: 'POST', body: { date, slot, value } });
+
+  await add('2026-10-15', 'morning', 100);
+  await add('2026-10-15', 'after_breakfast', 140);
+  await add('2026-10-15', 'after_lunch', 130);
+  await add('2026-10-03', 'morning', 110);
+  await add('2026-10-10', 'morning', 120);
+  await add('2026-09-20', 'morning', 90);
+  await add('2026-09-25', 'morning', 150);
+
+  const { status, data } = await req('/api/reports?date=2026-10-15', { token });
+  assert.equal(status, 200);
+
+  assert.deepEqual(data.daily, {
+    start: '2026-10-15',
+    end: '2026-10-15',
+    count: 3,
+    highest: 140,
+    lowest: 100,
+    average: 123.3,
+    readings: data.daily.readings,
+  });
+  assert.equal(data.daily.readings.length, 3);
+
+  assert.equal(data.monthToDate.start, '2026-10-01');
+  assert.equal(data.monthToDate.end, '2026-10-15');
+  assert.equal(data.monthToDate.count, 5);
+  assert.equal(data.monthToDate.highest, 140);
+  assert.equal(data.monthToDate.lowest, 100);
+  assert.equal(data.monthToDate.average, 120);
+
+  assert.equal(data.monthly.start, '2026-09-01');
+  assert.equal(data.monthly.end, '2026-09-30');
+  assert.equal(data.monthly.count, 2);
+  assert.equal(data.monthly.highest, 150);
+  assert.equal(data.monthly.lowest, 90);
+  assert.equal(data.monthly.average, 120);
+
+  const empty = await req('/api/reports?date=2026-10-20', { token });
+  assert.equal(empty.data.daily.count, 0);
+  assert.equal(empty.data.daily.highest, null);
+  assert.equal(empty.data.daily.average, null);
+});
+
 test('pagination: GET /readings honours page and limit', async () => {
   const { token } = await register('pager@example.com');
   for (let i = 1; i <= 25; i++) {
