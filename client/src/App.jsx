@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 const API = import.meta.env.VITE_API_URL || '';
 
@@ -39,7 +39,25 @@ export default function App() {
   const [authForm, setAuthForm] = useState({ name: '', email: '', password: '' });
   const [authError, setAuthError] = useState('');
 
+  const [date, setDate] = useState(todayStr());
+  const [readings, setReadings] = useState([]);
   const [formError, setFormError] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  async function loadAll() {
+    if (!token) return;
+    setLoading(true);
+    try {
+      const list = await api(`/api/readings?date=${date}`, { token });
+      setReadings(list.readings);
+    } catch (err) {
+      setFormError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => { loadAll(); }, [token, date]);
 
   function saveSession({ token: t, user: u }) {
     setToken(t);
@@ -51,6 +69,7 @@ export default function App() {
   function logout() {
     setToken(null);
     setUser(null);
+    setReadings([]);
     localStorage.removeItem('sweety-token');
     localStorage.removeItem('sweety-user');
   }
@@ -109,6 +128,26 @@ export default function App() {
           <button onClick={logout}>Log out</button>
         </div>
       </header>
+
+      <section className="card">
+        <h2>Your readings</h2>
+        <label>Date
+          <input type="date" value={date} max={todayStr()} onChange={(e) => setDate(e.target.value)} />
+        </label>
+        {loading ? (
+          <p className="muted">Loading…</p>
+        ) : readings.length === 0 ? (
+          <p className="empty">No readings for this date yet — add your first one below.</p>
+        ) : (
+          <ul className="reading-list">
+            {readings.map((r) => (
+              <li key={r.id}>
+                <span><strong>{r.slotLabel}</strong> — {r.value} mg/dl</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
     </main>
   );
 }
