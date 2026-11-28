@@ -1,8 +1,114 @@
+import { useState } from 'react';
+
+const API = import.meta.env.VITE_API_URL || '';
+
+const SLOTS = [
+  { value: 'morning', label: 'Morning (fasting)' },
+  { value: 'after_breakfast', label: 'After breakfast' },
+  { value: 'after_lunch', label: 'After lunch' },
+  { value: 'after_dinner', label: 'After dinner' },
+];
+
+function todayStr() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+    d.getDate()
+  ).padStart(2, '0')}`;
+}
+
+async function api(path, { token, method = 'GET', body } = {}) {
+  const res = await fetch(`${API}${path}`, {
+    method,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Something went wrong.');
+  return data;
+}
+
 export default function App() {
+  const [token, setToken] = useState(() => localStorage.getItem('sweety-token'));
+  const [user, setUser] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('sweety-user')); } catch { return null; }
+  });
+  const [authMode, setAuthMode] = useState('login');
+  const [authForm, setAuthForm] = useState({ name: '', email: '', password: '' });
+  const [authError, setAuthError] = useState('');
+
+  const [formError, setFormError] = useState('');
+
+  function saveSession({ token: t, user: u }) {
+    setToken(t);
+    setUser(u);
+    localStorage.setItem('sweety-token', t);
+    localStorage.setItem('sweety-user', JSON.stringify(u));
+  }
+
+  function logout() {
+    setToken(null);
+    setUser(null);
+    localStorage.removeItem('sweety-token');
+    localStorage.removeItem('sweety-user');
+  }
+
+  async function handleAuth(e) {
+    e.preventDefault();
+    setAuthError('');
+    try {
+      const data = await api(
+        authMode === 'login' ? '/api/auth/login' : '/api/auth/register',
+        { method: 'POST', body: authForm }
+      );
+      saveSession(data);
+    } catch (err) {
+      setAuthError(err.message);
+    }
+  }
+
+  if (!token) {
+    return (
+      <main className="auth-page">
+        <h1>Sweety</h1>
+        <p className="muted">A simple blood glucose tracker — up to 4 readings a day.</p>
+        <div className="card">
+          <div className="tabs">
+            <button className={authMode === 'login' ? 'active' : ''} onClick={() => setAuthMode('login')}>Log in</button>
+            <button className={authMode === 'register' ? 'active' : ''} onClick={() => setAuthMode('register')}>Sign up</button>
+          </div>
+          <form onSubmit={handleAuth}>
+            {authMode === 'register' && (
+              <label>Name
+                <input required value={authForm.name} onChange={(e) => setAuthForm({ ...authForm, name: e.target.value })} />
+              </label>
+            )}
+            <label>Email
+              <input type="email" required value={authForm.email} onChange={(e) => setAuthForm({ ...authForm, email: e.target.value })} />
+            </label>
+            <label>Password
+              <input type="password" required minLength={6} value={authForm.password} onChange={(e) => setAuthForm({ ...authForm, password: e.target.value })} />
+            </label>
+            {authError && <p className="error">{authError}</p>}
+            <button type="submit" className="primary">{authMode === 'login' ? 'Log in' : 'Create account'}</button>
+          </form>
+          <p className="muted small">Demo account: demo@sweety.app / Demo1234 (run <code>npm run seed</code> in server/ first)</p>
+        </div>
+      </main>
+    );
+  }
+
   return (
     <main>
-      <h1>Sweety</h1>
-      <p className="muted">A simple blood glucose tracker.</p>
+      <header>
+        <h1>Sweety</h1>
+        <div>
+          <span className="muted">Hello, {user?.name}</span>{' '}
+          <button onClick={logout}>Log out</button>
+        </div>
+      </header>
     </main>
   );
 }
