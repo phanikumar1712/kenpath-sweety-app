@@ -41,6 +41,7 @@ export default function App() {
 
   const [date, setDate] = useState(todayStr());
   const [readings, setReadings] = useState([]);
+  const [form, setForm] = useState({ slot: 'morning', value: '' });
   const [formError, setFormError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -85,6 +86,22 @@ export default function App() {
       saveSession(data);
     } catch (err) {
       setAuthError(err.message);
+    }
+  }
+
+  async function handleAdd(e) {
+    e.preventDefault();
+    setFormError('');
+    try {
+      await api('/api/readings', {
+        token,
+        method: 'POST',
+        body: { date, slot: form.slot, value: form.value },
+      });
+      setForm({ slot: 'morning', value: '' });
+      await loadAll();
+    } catch (err) {
+      setFormError(err.message);
     }
   }
 
@@ -147,6 +164,23 @@ export default function App() {
             ))}
           </ul>
         )}
+      </section>
+
+      <section className="card">
+        <h2>Add a reading</h2>
+        <form onSubmit={handleAdd} className="inline-form">
+          <label>Time slot
+            <select value={form.slot} onChange={(e) => setForm({ ...form, slot: e.target.value })}>
+              {SLOTS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+            </select>
+          </label>
+          <label>Glucose (mg/dl)
+            <input type="number" min="40" max="600" placeholder="e.g. 120" value={form.value} onChange={(e) => setForm({ ...form, value: e.target.value })} />
+          </label>
+          <button type="submit" className="primary">Add reading</button>
+        </form>
+        {formError && <p className="error">{formError}</p>}
+        <p className="muted small">One reading per slot per day, maximum 4 per day, value between 40 and 600 mg/dl.</p>
       </section>
     </main>
   );
