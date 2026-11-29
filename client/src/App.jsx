@@ -43,6 +43,8 @@ export default function App() {
   const [readings, setReadings] = useState([]);
   const [form, setForm] = useState({ slot: 'morning', value: '' });
   const [formError, setFormError] = useState('');
+  const [editingId, setEditingId] = useState(null);
+  const [editValue, setEditValue] = useState('');
   const [loading, setLoading] = useState(false);
 
   async function loadAll() {
@@ -105,6 +107,32 @@ export default function App() {
     }
   }
 
+  async function handleSaveEdit(id) {
+    setFormError('');
+    try {
+      await api(`/api/readings/${id}`, {
+        token,
+        method: 'PUT',
+        body: { value: editValue },
+      });
+      setEditingId(null);
+      await loadAll();
+    } catch (err) {
+      setFormError(err.message);
+    }
+  }
+
+  async function handleDelete(id) {
+    if (!window.confirm('Delete this reading?')) return;
+    setFormError('');
+    try {
+      await api(`/api/readings/${id}`, { token, method: 'DELETE' });
+      await loadAll();
+    } catch (err) {
+      setFormError(err.message);
+    }
+  }
+
   if (!token) {
     return (
       <main className="auth-page">
@@ -160,6 +188,21 @@ export default function App() {
             {readings.map((r) => (
               <li key={r.id}>
                 <span><strong>{r.slotLabel}</strong> — {r.value} mg/dl</span>
+                {editingId === r.id ? (
+                  <span>
+                    <input
+                      type="number" min="40" max="600" value={editValue}
+                      onChange={(e) => setEditValue(e.target.value)}
+                    />{' '}
+                    <button onClick={() => handleSaveEdit(r.id)}>Save</button>{' '}
+                    <button onClick={() => setEditingId(null)}>Cancel</button>
+                  </span>
+                ) : (
+                  <span>
+                    <button onClick={() => { setEditingId(r.id); setEditValue(String(r.value)); }}>Edit</button>{' '}
+                    <button onClick={() => handleDelete(r.id)}>Delete</button>
+                  </span>
+                )}
               </li>
             ))}
           </ul>
