@@ -30,6 +30,25 @@ async function api(path, { token, method = 'GET', body } = {}) {
   return data;
 }
 
+function StatCard({ title, range, stats }) {
+  return (
+    <div className="card">
+      <h3>{title}</h3>
+      <p className="muted">{range}</p>
+      {stats.count === 0 ? (
+        <p className="empty">No readings in this period yet — add one above and it will show up here.</p>
+      ) : (
+        <dl className="stats">
+          <div><dt>Highest</dt><dd>{stats.highest} mg/dl</dd></div>
+          <div><dt>Lowest</dt><dd>{stats.lowest} mg/dl</dd></div>
+          <div><dt>Average</dt><dd>{stats.average} mg/dl</dd></div>
+          <div><dt>Readings</dt><dd>{stats.count}</dd></div>
+        </dl>
+      )}
+    </div>
+  );
+}
+
 export default function App() {
   const [token, setToken] = useState(() => localStorage.getItem('sweety-token'));
   const [user, setUser] = useState(() => {
@@ -45,14 +64,19 @@ export default function App() {
   const [formError, setFormError] = useState('');
   const [editingId, setEditingId] = useState(null);
   const [editValue, setEditValue] = useState('');
+  const [reports, setReports] = useState(null);
   const [loading, setLoading] = useState(false);
 
   async function loadAll() {
     if (!token) return;
     setLoading(true);
     try {
-      const list = await api(`/api/readings?date=${date}`, { token });
+      const [list, rep] = await Promise.all([
+        api(`/api/readings?date=${date}`, { token }),
+        api(`/api/reports?date=${date}`, { token }),
+      ]);
       setReadings(list.readings);
+      setReports(rep);
     } catch (err) {
       setFormError(err.message);
     } finally {
@@ -73,6 +97,7 @@ export default function App() {
     setToken(null);
     setUser(null);
     setReadings([]);
+    setReports(null);
     localStorage.removeItem('sweety-token');
     localStorage.removeItem('sweety-user');
   }
@@ -225,6 +250,27 @@ export default function App() {
         {formError && <p className="error">{formError}</p>}
         <p className="muted small">One reading per slot per day, maximum 4 per day, value between 40 and 600 mg/dl.</p>
       </section>
+
+      {reports && (
+        <section>
+          <h2>Reports — {reports.date}</h2>
+          <div className="report-grid">
+            <StatCard title="Daily" range={`${reports.daily.start}`} stats={reports.daily} />
+            <StatCard title="Month to date" range={`${reports.monthToDate.start} – ${reports.monthToDate.end}`} stats={reports.monthToDate} />
+            <StatCard title="Previous month" range={`${reports.monthly.start} – ${reports.monthly.end}`} stats={reports.monthly} />
+          </div>
+          {reports.daily.readings.length > 0 && (
+            <div className="card">
+              <h3>Today's readings</h3>
+              <ul className="reading-list">
+                {reports.daily.readings.map((r) => (
+                  <li key={r.id}><span><strong>{r.slotLabel}</strong> — {r.value} mg/dl</span></li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </section>
+      )}
     </main>
   );
 }
